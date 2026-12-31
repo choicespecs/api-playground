@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -195,6 +196,10 @@ func getLoginToken(p *AuthProfile, force bool) (string, error) {
 		bodyReader = strings.NewReader(loginBody)
 	}
 
+	destination, err := url.Parse(loginURL)
+	if err != nil || validateDestination(destination) != nil {
+		return "", fmt.Errorf("invalid HTTP or HTTPS login destination")
+	}
 	req, err := http.NewRequest(method, loginURL, bodyReader)
 	if err != nil {
 		return "", fmt.Errorf("invalid login URL: %w", err)
@@ -211,7 +216,7 @@ func getLoginToken(p *AuthProfile, force bool) (string, error) {
 		req.Header.Set(k, v)
 	}
 
-	client := &http.Client{Timeout: 15 * time.Second}
+	client := outboundClient(15 * time.Second)
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("login request failed: %w", err)

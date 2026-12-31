@@ -341,3 +341,13 @@ When running from the terminal, they are created in the current working director
 ```bash
 rm history.json auth_profiles.json variables.json collections.json
 ```
+
+### Outbound network access
+
+API requests, login requests, retries and redirects use direct HTTP or HTTPS connections and ignore proxy environment variables. Public destinations are enabled by default. To test a local or private API, set a comma-separated list of trusted IP addresses and ports before starting the app.
+
+```sh
+API_PLAYGROUND_LOCAL_ENDPOINTS='127.0.0.1:8080,[::1]:8080' ./api-playground
+```
+
+This grants access to those endpoints for all requests, including redirects. Link-local addresses remain blocked.

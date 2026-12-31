@@ -84,7 +84,7 @@ func SendRequest(c *gin.Context) {
 		c.HTML(200, "response.html", gin.H{"Error": "Please enter a URL."})
 		return
 	}
-	if !strings.HasPrefix(rawURL, "http://") && !strings.HasPrefix(rawURL, "https://") {
+	if !strings.Contains(strings.SplitN(rawURL, "?", 2)[0], "://") {
 		rawURL = "https://" + rawURL
 	}
 
@@ -125,6 +125,11 @@ func SendRequest(c *gin.Context) {
 		bodyReader = bytes.NewBufferString(body)
 	}
 
+	destination, err := url.Parse(rawURL)
+	if err != nil || validateDestination(destination) != nil {
+		c.HTML(200, "response.html", gin.H{"Error": "Invalid HTTP or HTTPS destination."})
+		return
+	}
 	req, err := http.NewRequest(method, rawURL, bodyReader)
 	if err != nil {
 		c.HTML(200, "response.html", gin.H{"Error": fmt.Sprintf("Bad request: %s", err.Error())})
@@ -145,7 +150,7 @@ func SendRequest(c *gin.Context) {
 	}
 
 	// ── 6. Fire the request ───────────────────────────────────────────────
-	client := &http.Client{Timeout: 30 * time.Second}
+	client := outboundClient(30 * time.Second)
 	start := time.Now()
 	resp, err := client.Do(req)
 	duration := time.Since(start)
@@ -162,18 +167,12 @@ func SendRequest(c *gin.Context) {
 		if _, ok := getAuthProfile(authProfileID); ok {
 			resp.Body.Close() // done with the original 401 body
 
-			var retryBodyReader io.Reader
-			if body != "" {
-				retryBodyReader = bytes.NewBufferString(body)
-			}
-			retryReq, buildErr := http.NewRequest(method, rawURL, retryBodyReader)
-			if buildErr != nil {
-				c.HTML(200, "response.html", gin.H{"Error": fmt.Sprintf("Retry build failed: %s", buildErr.Error())})
-				return
-			}
-			for i, k := range headerKeys {
-				if k != "" && i < len(headerVals) {
-					retryReq.Header.Set(k, headerVals[i])
+			retryReq := req.Clone(req.Context())
+			if req.GetBody != nil {
+				retryReq.Body, err = req.GetBody()
+				if err != nil {
+					c.HTML(200, "response.html", gin.H{"Error": err.Error()})
+					return
 				}
 			}
 			if authErr := injectAuth(retryReq, authProfileID, true); authErr != nil {
